@@ -1,341 +1,696 @@
-// Mobile Menu Toggle
-const hamburger = document.querySelector('.hamburger');
-const mobileMenu = document.querySelector('.mobile-menu');
-const mobileNavLinks = document.querySelectorAll('.mobile-nav-links a');
+// Browser State
+let tabs = [];
+let activeTabId = 1;
+let tabIdCounter = 1;
+let bookmarks = [];
 
-hamburger.addEventListener('click', () => {
-    hamburger.classList.toggle('active');
-    mobileMenu.classList.toggle('active');
-    document.body.classList.toggle('menu-open');
+// Initialize browser
+document.addEventListener('DOMContentLoaded', () => {
+    initializeBrowser();
+    loadBookmarks();
+    setupEventListeners();
 });
 
-// Close mobile menu when clicking on a link
-mobileNavLinks.forEach(link => {
-    link.addEventListener('click', () => {
-        hamburger.classList.remove('active');
-        mobileMenu.classList.remove('active');
-        document.body.classList.remove('menu-open');
+// Initialize browser with first tab
+function initializeBrowser() {
+    tabs.push({
+        id: 1,
+        title: 'New Tab',
+        url: '',
+        history: [],
+        historyIndex: -1,
+        isNewTab: true
     });
-});
-
-// Smooth Scrolling for Navigation Links
-const scrollLinks = document.querySelectorAll('[data-scroll]');
-
-scrollLinks.forEach(link => {
-    link.addEventListener('click', (e) => {
-        e.preventDefault();
-        
-        const targetId = link.getAttribute('data-scroll');
-        const targetSection = document.getElementById(targetId);
-        
-        if (targetSection) {
-            const offsetTop = targetSection.offsetTop - 70; // Account for fixed header
-            
-            window.scrollTo({
-                top: offsetTop,
-                behavior: 'smooth'
-            });
-        }
-    });
-});
-
-// Fade In Animation on Scroll
-const observerOptions = {
-    threshold: 0.1,
-    rootMargin: '0px 0px -50px 0px'
-};
-
-const observer = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-        if (entry.isIntersecting) {
-            entry.target.classList.add('visible');
-        }
-    });
-}, observerOptions);
-
-// Observe all elements with fade-in class
-const fadeElements = document.querySelectorAll('.fade-in');
-fadeElements.forEach(el => observer.observe(el));
-
-// Header Background Change on Scroll
-let lastScrollTop = 0;
-const header = document.querySelector('.header');
-
-window.addEventListener('scroll', () => {
-    const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-    
-    // Change header background opacity based on scroll
-    if (scrollTop > 50) {
-        header.style.background = 'rgba(255, 255, 255, 0.98)';
-        header.style.boxShadow = '0 2px 20px rgba(0, 0, 0, 0.1)';
-    } else {
-        header.style.background = 'rgba(255, 255, 255, 0.95)';
-        header.style.boxShadow = 'none';
-    }
-    
-    lastScrollTop = scrollTop;
-});
-
-// Contact Form Handling
-const contactForm = document.querySelector('.contact-form');
-
-contactForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    
-    // Get form data
-    const formData = new FormData(contactForm);
-    const name = formData.get('name');
-    const email = formData.get('email');
-    const message = formData.get('message');
-    
-    // Simple validation
-    if (!name || !email || !message) {
-        showNotification('Please fill in all fields', 'error');
-        return;
-    }
-    
-    if (!isValidEmail(email)) {
-        showNotification('Please enter a valid email address', 'error');
-        return;
-    }
-    
-    // Simulate form submission
-    showNotification('Thank you for your message! We\'ll get back to you soon.', 'success');
-    contactForm.reset();
-});
-
-// Email validation helper
-function isValidEmail(email) {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email);
 }
 
-// Notification system
-function showNotification(message, type = 'info') {
-    // Remove existing notifications
-    const existingNotification = document.querySelector('.notification');
-    if (existingNotification) {
-        existingNotification.remove();
+// Setup all event listeners
+function setupEventListeners() {
+    // Navigation buttons
+    document.getElementById('backBtn').addEventListener('click', goBack);
+    document.getElementById('forwardBtn').addEventListener('click', goForward);
+    document.getElementById('refreshBtn').addEventListener('click', refresh);
+    document.getElementById('homeBtn').addEventListener('click', goHome);
+
+    // URL input
+    const urlInput = document.getElementById('urlInput');
+    urlInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            navigateToUrl(urlInput.value);
+        }
+    });
+
+    // Main search
+    const mainSearch = document.getElementById('mainSearch');
+    if (mainSearch) {
+        mainSearch.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                navigateToUrl(mainSearch.value);
+            }
+        });
+    }
+
+    // New tab button
+    document.getElementById('newTabBtn').addEventListener('click', createNewTab);
+
+    // Bookmark button
+    document.getElementById('bookmarkBtn').addEventListener('click', toggleBookmark);
+
+    // Bookmarks panel
+    document.getElementById('bookmarksBtn').addEventListener('click', toggleBookmarksPanel);
+    document.getElementById('closeBookmarks').addEventListener('click', closeBookmarksPanel);
+
+    // Quick links
+    document.querySelectorAll('.quick-link').forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const url = link.getAttribute('data-url');
+            navigateToUrl(url);
+        });
+    });
+
+    // Window controls (just for show)
+    document.querySelector('.minimize').addEventListener('click', () => {
+        alert('Minimize functionality would minimize the window in a real browser');
+    });
+    document.querySelector('.maximize').addEventListener('click', () => {
+        if (document.fullscreenElement) {
+            document.exitFullscreen();
+        } else {
+            document.documentElement.requestFullscreen();
+        }
+    });
+    document.querySelector('.close').addEventListener('click', () => {
+        if (confirm('Are you sure you want to close Ahmed Browser?')) {
+            window.close();
+        }
+    });
+}
+
+// Navigate to URL
+function navigateToUrl(input) {
+    if (!input.trim()) return;
+
+    let url = input.trim();
+    
+    // Check if it's a search query or URL
+    if (!url.includes('.') && !url.startsWith('http')) {
+        // It's a search query
+        url = `https://www.google.com/search?q=${encodeURIComponent(url)}`;
+    } else if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        // Add https:// if not present
+        url = 'https://' + url;
+    }
+
+    const activeTab = tabs.find(tab => tab.id === activeTabId);
+    if (!activeTab) return;
+
+    // Update tab
+    activeTab.url = url;
+    activeTab.isNewTab = false;
+    
+    // Add to history
+    if (activeTab.historyIndex < activeTab.history.length - 1) {
+        activeTab.history = activeTab.history.slice(0, activeTab.historyIndex + 1);
+    }
+    activeTab.history.push(url);
+    activeTab.historyIndex = activeTab.history.length - 1;
+
+    // Update UI
+    loadWebPage(url);
+    updateNavigationButtons();
+    updateUrlBar(url);
+    updateTabTitle(url);
+}
+
+// Load web page
+function loadWebPage(url) {
+    const contentArea = document.getElementById('contentArea');
+    const activeContent = contentArea.querySelector(`[data-content-id="${activeTabId}"]`);
+    
+    if (activeContent && activeContent.classList.contains('new-tab-page')) {
+        // Replace new tab page with web page
+        activeContent.remove();
+    }
+
+    // Check if web page container exists
+    let webPage = contentArea.querySelector(`[data-content-id="${activeTabId}"]`);
+    
+    if (!webPage) {
+        // Create new web page container
+        webPage = document.createElement('div');
+        webPage.className = 'web-page active';
+        webPage.setAttribute('data-content-id', activeTabId);
+        
+        // Create loading indicator
+        const loadingDiv = document.createElement('div');
+        loadingDiv.className = 'loading-indicator';
+        loadingDiv.innerHTML = `
+            <div class="spinner"></div>
+            <p>Loading...</p>
+        `;
+        webPage.appendChild(loadingDiv);
+        
+        // Create iframe
+        const iframe = document.createElement('iframe');
+        iframe.src = url;
+        iframe.style.display = 'none';
+        
+        iframe.addEventListener('load', () => {
+            loadingDiv.style.display = 'none';
+            iframe.style.display = 'block';
+            
+            // Try to get page title (will fail for cross-origin)
+            try {
+                const title = iframe.contentDocument.title;
+                if (title) {
+                    updateTabTitle(title);
+                }
+            } catch (e) {
+                // Cross-origin, can't access title
+                updateTabTitle(getDomainFromUrl(url));
+            }
+        });
+
+        iframe.addEventListener('error', () => {
+            loadingDiv.innerHTML = `
+                <div style="text-align: center; padding: 40px;">
+                    <h2 style="color: #f44336; margin-bottom: 16px;">⚠️ Unable to load page</h2>
+                    <p style="color: #666;">This page cannot be displayed in an iframe due to security restrictions.</p>
+                    <p style="color: #666; margin-top: 8px;">Try opening it in a new window:</p>
+                    <a href="${url}" target="_blank" style="color: #667eea; text-decoration: none; font-weight: 600; margin-top: 16px; display: inline-block;">
+                        Open in new window →
+                    </a>
+                </div>
+            `;
+        });
+        
+        webPage.appendChild(iframe);
+        contentArea.appendChild(webPage);
+    } else {
+        // Update existing iframe
+        const iframe = webPage.querySelector('iframe');
+        if (iframe) {
+            iframe.src = url;
+        }
+    }
+}
+
+// Update tab title
+function updateTabTitle(title) {
+    const activeTab = tabs.find(tab => tab.id === activeTabId);
+    if (!activeTab) return;
+
+    // Extract domain or use title
+    let displayTitle = title;
+    if (title.startsWith('http')) {
+        displayTitle = getDomainFromUrl(title);
     }
     
-    // Create notification element
-    const notification = document.createElement('div');
-    notification.className = `notification ${type}`;
-    notification.textContent = message;
+    activeTab.title = displayTitle;
     
-    // Add styles
-    notification.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        padding: 1rem 1.5rem;
-        border-radius: 10px;
-        color: white;
-        font-weight: 500;
-        z-index: 10000;
-        animation: slideIn 0.3s ease;
-        max-width: 300px;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+    // Update tab UI
+    const tabElement = document.querySelector(`[data-tab-id="${activeTabId}"]`);
+    if (tabElement) {
+        const tabTitle = tabElement.querySelector('.tab-title');
+        tabTitle.textContent = displayTitle;
+    }
+}
+
+// Get domain from URL
+function getDomainFromUrl(url) {
+    try {
+        const urlObj = new URL(url);
+        return urlObj.hostname.replace('www.', '');
+    } catch (e) {
+        return url;
+    }
+}
+
+// Update URL bar
+function updateUrlBar(url) {
+    const urlInput = document.getElementById('urlInput');
+    urlInput.value = url;
+    
+    // Update secure icon
+    const secureIcon = document.getElementById('secureIcon');
+    if (url.startsWith('https://')) {
+        secureIcon.textContent = '🔒';
+        secureIcon.title = 'Secure connection';
+    } else if (url.startsWith('http://')) {
+        secureIcon.textContent = '⚠️';
+        secureIcon.title = 'Not secure';
+    } else {
+        secureIcon.textContent = '🔍';
+        secureIcon.title = 'Search';
+    }
+    
+    // Update bookmark button
+    updateBookmarkButton();
+}
+
+// Update navigation buttons
+function updateNavigationButtons() {
+    const activeTab = tabs.find(tab => tab.id === activeTabId);
+    if (!activeTab) return;
+
+    const backBtn = document.getElementById('backBtn');
+    const forwardBtn = document.getElementById('forwardBtn');
+
+    backBtn.disabled = activeTab.historyIndex <= 0;
+    forwardBtn.disabled = activeTab.historyIndex >= activeTab.history.length - 1;
+}
+
+// Navigation functions
+function goBack() {
+    const activeTab = tabs.find(tab => tab.id === activeTabId);
+    if (!activeTab || activeTab.historyIndex <= 0) return;
+
+    activeTab.historyIndex--;
+    const url = activeTab.history[activeTab.historyIndex];
+    activeTab.url = url;
+    
+    loadWebPage(url);
+    updateUrlBar(url);
+    updateNavigationButtons();
+}
+
+function goForward() {
+    const activeTab = tabs.find(tab => tab.id === activeTabId);
+    if (!activeTab || activeTab.historyIndex >= activeTab.history.length - 1) return;
+
+    activeTab.historyIndex++;
+    const url = activeTab.history[activeTab.historyIndex];
+    activeTab.url = url;
+    
+    loadWebPage(url);
+    updateUrlBar(url);
+    updateNavigationButtons();
+}
+
+function refresh() {
+    const activeTab = tabs.find(tab => tab.id === activeTabId);
+    if (!activeTab || !activeTab.url) return;
+
+    loadWebPage(activeTab.url);
+}
+
+function goHome() {
+    const activeTab = tabs.find(tab => tab.id === activeTabId);
+    if (!activeTab) return;
+
+    // Show new tab page
+    const contentArea = document.getElementById('contentArea');
+    const webPage = contentArea.querySelector(`[data-content-id="${activeTabId}"]`);
+    
+    if (webPage && !webPage.classList.contains('new-tab-page')) {
+        webPage.remove();
+    }
+
+    // Create new tab page
+    const newTabPage = document.createElement('div');
+    newTabPage.className = 'new-tab-page active';
+    newTabPage.setAttribute('data-content-id', activeTabId);
+    newTabPage.innerHTML = `
+        <div class="new-tab-content">
+            <h1 class="welcome-title">Welcome to Ahmed Browser</h1>
+            <p class="welcome-subtitle">Your gateway to the web</p>
+            
+            <div class="search-container">
+                <input 
+                    type="text" 
+                    class="main-search" 
+                    placeholder="Search the web or enter a URL"
+                    id="mainSearch${activeTabId}"
+                >
+            </div>
+
+            <div class="quick-links">
+                <h3>Quick Links</h3>
+                <div class="links-grid">
+                    <a href="#" class="quick-link" data-url="https://www.google.com">
+                        <div class="link-icon">G</div>
+                        <span>Google</span>
+                    </a>
+                    <a href="#" class="quick-link" data-url="https://www.youtube.com">
+                        <div class="link-icon">Y</div>
+                        <span>YouTube</span>
+                    </a>
+                    <a href="#" class="quick-link" data-url="https://www.github.com">
+                        <div class="link-icon">GH</div>
+                        <span>GitHub</span>
+                    </a>
+                    <a href="#" class="quick-link" data-url="https://www.wikipedia.org">
+                        <div class="link-icon">W</div>
+                        <span>Wikipedia</span>
+                    </a>
+                    <a href="#" class="quick-link" data-url="https://www.reddit.com">
+                        <div class="link-icon">R</div>
+                        <span>Reddit</span>
+                    </a>
+                    <a href="#" class="quick-link" data-url="https://www.twitter.com">
+                        <div class="link-icon">X</div>
+                        <span>Twitter</span>
+                    </a>
+                </div>
+            </div>
+        </div>
     `;
     
-    // Set background color based on type
-    if (type === 'success') {
-        notification.style.background = '#2ecc71';
-    } else if (type === 'error') {
-        notification.style.background = '#e74c3c';
-    } else {
-        notification.style.background = '#3498db';
-    }
-    
-    // Add to document
-    document.body.appendChild(notification);
-    
-    // Remove after 5 seconds
-    setTimeout(() => {
-        notification.style.animation = 'slideOut 0.3s ease';
-        setTimeout(() => {
-            if (notification.parentNode) {
-                notification.remove();
+    contentArea.appendChild(newTabPage);
+
+    // Setup event listeners for new search and links
+    const mainSearch = document.getElementById(`mainSearch${activeTabId}`);
+    if (mainSearch) {
+        mainSearch.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                navigateToUrl(mainSearch.value);
             }
-        }, 300);
-    }, 5000);
-}
-
-// Add CSS for notification animations
-const style = document.createElement('style');
-style.textContent = `
-    @keyframes slideIn {
-        from {
-            transform: translateX(100%);
-            opacity: 0;
-        }
-        to {
-            transform: translateX(0);
-            opacity: 1;
-        }
-    }
-    
-    @keyframes slideOut {
-        from {
-            transform: translateX(0);
-            opacity: 1;
-        }
-        to {
-            transform: translateX(100%);
-            opacity: 0;
-        }
-    }
-    
-    body.menu-open {
-        overflow: hidden;
-    }
-`;
-document.head.appendChild(style);
-
-// Parallax effect for hero video (subtle)
-window.addEventListener('scroll', () => {
-    const scrolled = window.pageYOffset;
-    const heroVideo = document.querySelector('.hero-video');
-    
-    if (heroVideo && scrolled < window.innerHeight) {
-        const rate = scrolled * -0.5;
-        heroVideo.style.transform = `translateY(${rate}px)`;
-    }
-});
-
-// Lazy loading for images (if needed)
-const lazyImages = document.querySelectorAll('img[data-src]');
-
-const imageObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-        if (entry.isIntersecting) {
-            const img = entry.target;
-            img.src = img.dataset.src;
-            img.classList.remove('lazy');
-            imageObserver.unobserve(img);
-        }
-    });
-});
-
-lazyImages.forEach(img => imageObserver.observe(img));
-
-// Add smooth reveal animation to sections
-const sections = document.querySelectorAll('section');
-const sectionObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-        if (entry.isIntersecting) {
-            entry.target.classList.add('section-visible');
-        }
-    });
-}, {
-    threshold: 0.1
-});
-
-sections.forEach(section => sectionObserver.observe(section));
-
-// Initialize animations when page loads
-document.addEventListener('DOMContentLoaded', () => {
-    // Add initial animation classes
-    setTimeout(() => {
-        const heroElements = document.querySelectorAll('.hero .fade-in');
-        heroElements.forEach((el, index) => {
-            setTimeout(() => {
-                el.classList.add('visible');
-            }, index * 200);
         });
-    }, 500);
-});
+    }
 
-// Performance optimization: Throttle scroll events
-function throttle(func, wait) {
-    let timeout;
-    return function executedFunction(...args) {
-        const later = () => {
-            clearTimeout(timeout);
-            func(...args);
-        };
-        clearTimeout(timeout);
-        timeout = setTimeout(later, wait);
-    };
+    newTabPage.querySelectorAll('.quick-link').forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const url = link.getAttribute('data-url');
+            navigateToUrl(url);
+        });
+    });
+
+    // Update tab state
+    activeTab.url = '';
+    activeTab.isNewTab = true;
+    activeTab.title = 'New Tab';
+    
+    updateUrlBar('');
+    updateTabTitle('New Tab');
+    updateNavigationButtons();
 }
 
-// Apply throttling to scroll events
-const throttledScrollHandler = throttle(() => {
-    // Scroll-based animations can be added here
-}, 16); // ~60fps
+// Tab management
+function createNewTab() {
+    tabIdCounter++;
+    const newTabId = tabIdCounter;
 
-window.addEventListener('scroll', throttledScrollHandler);
-
-// Add click effects to buttons
-document.querySelectorAll('.btn').forEach(button => {
-    button.addEventListener('click', function(e) {
-        // Create ripple effect
-        const ripple = document.createElement('span');
-        const rect = this.getBoundingClientRect();
-        const size = Math.max(rect.width, rect.height);
-        const x = e.clientX - rect.left - size / 2;
-        const y = e.clientY - rect.top - size / 2;
-        
-        ripple.style.cssText = `
-            position: absolute;
-            width: ${size}px;
-            height: ${size}px;
-            left: ${x}px;
-            top: ${y}px;
-            background: rgba(255, 255, 255, 0.3);
-            border-radius: 50%;
-            transform: scale(0);
-            animation: ripple 0.6s linear;
-            pointer-events: none;
-        `;
-        
-        this.style.position = 'relative';
-        this.style.overflow = 'hidden';
-        this.appendChild(ripple);
-        
-        setTimeout(() => {
-            ripple.remove();
-        }, 600);
+    // Create tab data
+    tabs.push({
+        id: newTabId,
+        title: 'New Tab',
+        url: '',
+        history: [],
+        historyIndex: -1,
+        isNewTab: true
     });
-});
 
-// Add ripple animation CSS
-const rippleStyle = document.createElement('style');
-rippleStyle.textContent = `
-    @keyframes ripple {
-        to {
-            transform: scale(4);
-            opacity: 0;
+    // Create tab element
+    const tabsContainer = document.getElementById('tabsContainer');
+    const tabElement = document.createElement('div');
+    tabElement.className = 'tab';
+    tabElement.setAttribute('data-tab-id', newTabId);
+    tabElement.innerHTML = `
+        <span class="tab-icon">🌐</span>
+        <span class="tab-title">New Tab</span>
+        <button class="tab-close" title="Close tab">×</button>
+    `;
+
+    // Tab click event
+    tabElement.addEventListener('click', (e) => {
+        if (!e.target.classList.contains('tab-close')) {
+            switchTab(newTabId);
         }
-    }
-`;
-document.head.appendChild(rippleStyle);
+    });
 
-document.addEventListener("DOMContentLoaded", () => {
-    const form = document.querySelector("form");
-  
-    if (form) {
-      form.addEventListener("submit", async (e) => {
+    // Tab close event
+    tabElement.querySelector('.tab-close').addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeTab(newTabId);
+    });
+
+    tabsContainer.appendChild(tabElement);
+
+    // Create content
+    const contentArea = document.getElementById('contentArea');
+    const newTabPage = document.createElement('div');
+    newTabPage.className = 'new-tab-page';
+    newTabPage.setAttribute('data-content-id', newTabId);
+    newTabPage.innerHTML = `
+        <div class="new-tab-content">
+            <h1 class="welcome-title">Welcome to Ahmed Browser</h1>
+            <p class="welcome-subtitle">Your gateway to the web</p>
+            
+            <div class="search-container">
+                <input 
+                    type="text" 
+                    class="main-search" 
+                    placeholder="Search the web or enter a URL"
+                    id="mainSearch${newTabId}"
+                >
+            </div>
+
+            <div class="quick-links">
+                <h3>Quick Links</h3>
+                <div class="links-grid">
+                    <a href="#" class="quick-link" data-url="https://www.google.com">
+                        <div class="link-icon">G</div>
+                        <span>Google</span>
+                    </a>
+                    <a href="#" class="quick-link" data-url="https://www.youtube.com">
+                        <div class="link-icon">Y</div>
+                        <span>YouTube</span>
+                    </a>
+                    <a href="#" class="quick-link" data-url="https://www.github.com">
+                        <div class="link-icon">GH</div>
+                        <span>GitHub</span>
+                    </a>
+                    <a href="#" class="quick-link" data-url="https://www.wikipedia.org">
+                        <div class="link-icon">W</div>
+                        <span>Wikipedia</span>
+                    </a>
+                    <a href="#" class="quick-link" data-url="https://www.reddit.com">
+                        <div class="link-icon">R</div>
+                        <span>Reddit</span>
+                    </a>
+                    <a href="#" class="quick-link" data-url="https://www.twitter.com">
+                        <div class="link-icon">X</div>
+                        <span>Twitter</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    contentArea.appendChild(newTabPage);
+
+    // Setup event listeners
+    const mainSearch = document.getElementById(`mainSearch${newTabId}`);
+    if (mainSearch) {
+        mainSearch.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                navigateToUrl(mainSearch.value);
+            }
+        });
+    }
+
+    newTabPage.querySelectorAll('.quick-link').forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const url = link.getAttribute('data-url');
+            navigateToUrl(url);
+        });
+    });
+
+    // Switch to new tab
+    switchTab(newTabId);
+}
+
+function switchTab(tabId) {
+    // Update active tab
+    activeTabId = tabId;
+
+    // Update tab UI
+    document.querySelectorAll('.tab').forEach(tab => {
+        tab.classList.remove('active');
+    });
+    document.querySelector(`[data-tab-id="${tabId}"]`).classList.add('active');
+
+    // Update content UI
+    document.querySelectorAll('.new-tab-page, .web-page').forEach(content => {
+        content.classList.remove('active');
+    });
+    const activeContent = document.querySelector(`[data-content-id="${tabId}"]`);
+    if (activeContent) {
+        activeContent.classList.add('active');
+    }
+
+    // Update browser state
+    const activeTab = tabs.find(tab => tab.id === tabId);
+    if (activeTab) {
+        updateUrlBar(activeTab.url);
+        updateNavigationButtons();
+    }
+}
+
+function closeTab(tabId) {
+    // Don't close if it's the last tab
+    if (tabs.length === 1) {
+        return;
+    }
+
+    // Remove tab data
+    const tabIndex = tabs.findIndex(tab => tab.id === tabId);
+    tabs.splice(tabIndex, 1);
+
+    // Remove tab element
+    const tabElement = document.querySelector(`[data-tab-id="${tabId}"]`);
+    tabElement.remove();
+
+    // Remove content
+    const contentElement = document.querySelector(`[data-content-id="${tabId}"]`);
+    if (contentElement) {
+        contentElement.remove();
+    }
+
+    // Switch to another tab if this was active
+    if (activeTabId === tabId) {
+        const newActiveTab = tabs[Math.max(0, tabIndex - 1)];
+        switchTab(newActiveTab.id);
+    }
+}
+
+// Bookmarks
+function toggleBookmark() {
+    const activeTab = tabs.find(tab => tab.id === activeTabId);
+    if (!activeTab || !activeTab.url) return;
+
+    const existingIndex = bookmarks.findIndex(b => b.url === activeTab.url);
+    
+    if (existingIndex >= 0) {
+        // Remove bookmark
+        bookmarks.splice(existingIndex, 1);
+    } else {
+        // Add bookmark
+        bookmarks.push({
+            title: activeTab.title,
+            url: activeTab.url,
+            timestamp: Date.now()
+        });
+    }
+
+    saveBookmarks();
+    updateBookmarkButton();
+    renderBookmarks();
+}
+
+function updateBookmarkButton() {
+    const activeTab = tabs.find(tab => tab.id === activeTabId);
+    const bookmarkBtn = document.getElementById('bookmarkBtn');
+    
+    if (activeTab && activeTab.url) {
+        const isBookmarked = bookmarks.some(b => b.url === activeTab.url);
+        if (isBookmarked) {
+            bookmarkBtn.classList.add('bookmarked');
+        } else {
+            bookmarkBtn.classList.remove('bookmarked');
+        }
+    } else {
+        bookmarkBtn.classList.remove('bookmarked');
+    }
+}
+
+function toggleBookmarksPanel() {
+    const panel = document.getElementById('bookmarksPanel');
+    panel.classList.toggle('active');
+}
+
+function closeBookmarksPanel() {
+    const panel = document.getElementById('bookmarksPanel');
+    panel.classList.remove('active');
+}
+
+function renderBookmarks() {
+    const bookmarksList = document.getElementById('bookmarksList');
+    
+    if (bookmarks.length === 0) {
+        bookmarksList.innerHTML = '<p class="empty-message">No bookmarks yet. Click the bookmark icon to save pages.</p>';
+        return;
+    }
+
+    bookmarksList.innerHTML = bookmarks.map((bookmark, index) => `
+        <div class="bookmark-item" data-url="${bookmark.url}">
+            <span class="bookmark-icon">🔖</span>
+            <div class="bookmark-info">
+                <div class="bookmark-title">${bookmark.title}</div>
+                <div class="bookmark-url">${bookmark.url}</div>
+            </div>
+            <button class="delete-bookmark" data-index="${index}" title="Delete bookmark">×</button>
+        </div>
+    `).join('');
+
+    // Add event listeners
+    bookmarksList.querySelectorAll('.bookmark-item').forEach(item => {
+        item.addEventListener('click', (e) => {
+            if (!e.target.classList.contains('delete-bookmark')) {
+                const url = item.getAttribute('data-url');
+                navigateToUrl(url);
+                closeBookmarksPanel();
+            }
+        });
+    });
+
+    bookmarksList.querySelectorAll('.delete-bookmark').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const index = parseInt(btn.getAttribute('data-index'));
+            bookmarks.splice(index, 1);
+            saveBookmarks();
+            renderBookmarks();
+            updateBookmarkButton();
+        });
+    });
+}
+
+function saveBookmarks() {
+    localStorage.setItem('ahmedBrowserBookmarks', JSON.stringify(bookmarks));
+}
+
+function loadBookmarks() {
+    const saved = localStorage.getItem('ahmedBrowserBookmarks');
+    if (saved) {
+        bookmarks = JSON.parse(saved);
+        renderBookmarks();
+    }
+}
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+    // Ctrl/Cmd + T: New tab
+    if ((e.ctrlKey || e.metaKey) && e.key === 't') {
         e.preventDefault();
-  
-        const name = form.querySelector("input[type='text']").value;
-        const email = form.querySelector("input[type='email']").value;
-        const message = form.querySelector("textarea").value;
-  
-        try {
-          await firebase.firestore().collection("messages").add({
-            name,
-            email,
-            message,
-            timestamp: firebase.firestore.FieldValue.serverTimestamp()
-          });
-          alert("Message sent successfully!");
-          form.reset();
-        } catch (error) {
-          console.error("Error sending message:", error);
-          alert("Something went wrong.");
-        }
-      });
+        createNewTab();
     }
-  });
-  
+    
+    // Ctrl/Cmd + W: Close tab
+    if ((e.ctrlKey || e.metaKey) && e.key === 'w') {
+        e.preventDefault();
+        if (tabs.length > 1) {
+            closeTab(activeTabId);
+        }
+    }
+    
+    // Ctrl/Cmd + L: Focus address bar
+    if ((e.ctrlKey || e.metaKey) && e.key === 'l') {
+        e.preventDefault();
+        document.getElementById('urlInput').select();
+    }
+    
+    // Ctrl/Cmd + R: Refresh
+    if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
+        e.preventDefault();
+        refresh();
+    }
+    
+    // Ctrl/Cmd + D: Bookmark
+    if ((e.ctrlKey || e.metaKey) && e.key === 'd') {
+        e.preventDefault();
+        toggleBookmark();
+    }
+});
